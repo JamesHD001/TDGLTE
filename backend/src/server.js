@@ -61,7 +61,7 @@ app.use(async (request, response, next) => {
     next();
   } catch (error) {
     console.error('MongoDB initialization failed; request was not processed:', error?.message || error);
-    response.status(503).json({ error: 'MongoDB database is unavailable. Please try again.' });
+    response.status(503).json({ error: 'Site content is currently unavailable. Try reloading the page. If this persists, please contact website owner.' });
   }
 });
 const dataFilePath = path.join(__dirname, 'data', 'content.json');
