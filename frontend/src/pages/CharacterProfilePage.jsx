@@ -414,7 +414,7 @@ export function CharacterProfilePage() {
                     {character.appearances.map((app, idx) => (
                       <li key={idx} className="appearance-item">
                         <Link
-                          to={`/story-reader/${app.chapterSlug || app.slug}#${app.chapterSlug || app.slug}`}
+                          to={`/story-reader/${app.chapterSlug || app.slug}`}
                           className="appearance-link"
                         >
                           <span className="appearance-label">{app.chapterLabel || `Chapter ${idx + 1}`}</span>

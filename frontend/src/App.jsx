@@ -359,43 +359,54 @@ function StoryPage({ book, loading, error }) {
     );
   }
 
-  const firstChapterSlug = book.chapters?.[0]?.slug || '';
+  const chapters = Array.isArray(book.chapters) ? book.chapters : [];
 
   return (
     <>
       <PageMeta
-        title="Story"
-        description={`Choose your path into ${book.title}: explore the lore or read the story itself.`}
+        title="Chapters"
+        description={`Choose a chapter of ${book.title} or explore the world behind the story.`}
       />
       <main className="story-page">
         <section className="page-hero compact">
           <div className="container">
-            <p className="eyebrow">Enter the world</p>
-            <h1>Choose your path into the story</h1>
+            <p className="eyebrow">{book.title}</p>
+            <h1>Choose a chapter</h1>
           </div>
         </section>
 
-        <section className="container story-portal">
-          <button type="button" className="story-card" onClick={() => navigate('/world-building')}>
-            <span className="card-kicker">World Building</span>
-            <h2>Explore the lore</h2>
-            <p>Explore the Architects, Arch Dragons, Wyrms, demons, and Arkhals born of the Void, and discover how their histories shape the world.</p>
-            <span className="card-action">Open archive</span>
-          </button>
-
-          {firstChapterSlug ? (
-            <Link to={`/story-reader/${firstChapterSlug}`} className="story-card story-card-secondary">
-              <span className="card-kicker">Read the Story</span>
-              <h2>Begin the novel</h2>
-              <p>Follow Rick as he faces a force that questions the very right of existence to endure.</p>
-              <span className="card-action">Read now</span>
-            </Link>
-          ) : (
-            <div className="story-card story-card-secondary">
-              <span className="card-kicker">Read the Story</span>
-              <h2>Begin the novel</h2>
-              <p>No chapters available in the database yet.</p>
+        <section className="container chapter-selection" aria-labelledby="chapter-list-heading">
+          <div className="chapter-selection-heading">
+            <div>
+              <p className="eyebrow">Table of contents</p>
+              <h2 id="chapter-list-heading">{chapters.length} {chapters.length === 1 ? 'chapter' : 'chapters'} available</h2>
             </div>
+            <button type="button" className="button button-ghost" onClick={() => navigate('/world-building')}>
+              Explore the lore
+            </button>
+          </div>
+
+          {chapters.length > 0 ? (
+            <nav className="chapter-selection-grid" aria-label="Novel chapters">
+              {chapters.map((chapter) => (
+                <Link
+                  key={chapter.slug}
+                  to={`/story-reader/${chapter.slug}`}
+                  className="chapter-selection-card"
+                  aria-label={`Read ${chapter.label || `Chapter ${chapter.number}`} — ${chapter.title}`}
+                >
+                  <div className="chapter-selection-card-header">
+                    <span className="chapter-label">{chapter.label || `Chapter ${chapter.number}`}</span>
+                    <span className="chapter-status">{chapter.status || 'Available'}</span>
+                  </div>
+                  <h3>{chapter.title}</h3>
+                  {chapter.summary && <RichTextContent content={chapter.summary} className="chapter-selection-summary" />}
+                  <span className="chapter-card-action">Read chapter →</span>
+                </Link>
+              ))}
+            </nav>
+          ) : (
+            <p className="form-status">No chapters available in the database yet.</p>
           )}
         </section>
       </main>
@@ -897,22 +908,9 @@ function ChapterEngagement({ bookSlug, chapterSlug }) {
 
 function StoryReaderPage({ book, loading, error }) {
   const { chapterSlug } = useParams();
-  const location = useLocation();
 
   const chapters = Array.isArray(book?.chapters) ? book.chapters : [];
-  const selectedChapter =
-    chapters.find((chapter) => chapter.slug === chapterSlug) ?? chapters[0];
-
-  useEffect(() => {
-    if (!location.hash) {
-      return;
-    }
-
-    const target = document.getElementById(location.hash.replace('#', ''));
-    if (target) {
-      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-  }, [location.hash, selectedChapter?.slug]);
+  const selectedChapter = chapters.find((chapter) => chapter.slug === chapterSlug);
 
   if (loading) {
     return (
@@ -938,6 +936,23 @@ function StoryReaderPage({ book, loading, error }) {
     );
   }
 
+  if (!chapterSlug) {
+    return <Navigate to="/story" replace />;
+  }
+
+  if (!selectedChapter) {
+    return (
+      <main className="reader-page">
+        <div className="container reading-shell">
+          <p className="eyebrow">Reading Room</p>
+          <h1>Chapter unavailable</h1>
+          <p className="form-status">This chapter could not be found.</p>
+          <Link to="/story" className="button button-ghost">Browse chapters</Link>
+        </div>
+      </main>
+    );
+  }
+
   const chapterIndex = chapters.findIndex(
     (chapter) => chapter.slug === selectedChapter.slug
   );
@@ -951,51 +966,36 @@ function StoryReaderPage({ book, loading, error }) {
         description={selectedChapter.summary || `Read ${selectedChapter.title} in ${book.title}`}
       />
       <main className="reader-page">
-        <div className="container reading-shell reader-layout">
-          <aside className="chapter-sidebar" aria-label="Chapter navigation">
-            <p className="eyebrow">Chapters</p>
-            <nav>
-              {chapters.map((chapter) => (
-                <Link
-                  key={chapter.slug}
-                  to={`/story-reader/${chapter.slug}#${chapter.slug}`}
-                  className={chapter.slug === selectedChapter.slug ? 'chapter-link active' : 'chapter-link'}
-                >
-                  <span>{chapter.label}</span>
-                  <strong>{chapter.title}</strong>
-                </Link>
-              ))}
-            </nav>
-          </aside>
+        <div className="container reading-shell">
+          <div className="reader-toolbar">
+            <Link to="/story" className="button button-ghost">← All chapters</Link>
+            <p>{chapterIndex + 1} of {chapters.length}</p>
+          </div>
 
           <div className="reader-column">
             <header className="reader-header">
-              <p className="eyebrow">{book.title}</p>
-              <h1>Read the Story</h1>
+              <p className="eyebrow">{selectedChapter.label || `Chapter ${selectedChapter.number}`}</p>
+              <h1>{selectedChapter.title}</h1>
+              {selectedChapter.summary && (
+                <RichTextContent content={selectedChapter.summary} className="reader-summary" />
+              )}
             </header>
 
             <div className="reading-content">
-              <article id={selectedChapter.slug} className="story-section active-chapter">
-                <p className="chapter-label">{selectedChapter.label}</p>
-                <h2>{selectedChapter.title}</h2>
-                {selectedChapter.summary && (
-                  <RichTextContent content={selectedChapter.summary} className="chapter-summary" />
-                )}
+              <article id={selectedChapter.slug} className="story-section active-chapter" aria-label={selectedChapter.title}>
                 <RichTextContent content={selectedChapter.paragraphs} />
               </article>
             </div>
 
             <div className="reader-navigation">
               {previousChapter ? (
-                <Link to={`/story-reader/${previousChapter.slug}#${previousChapter.slug}`} className="button button-ghost">← Previous</Link>
+                <Link to={`/story-reader/${previousChapter.slug}`} className="button button-ghost">← Previous</Link>
               ) : (
                 <span className="nav-spacer" aria-hidden="true" />
               )}
 
-              <Link to="/story" className="button button-ghost">Story Hub</Link>
-
               {nextChapter ? (
-                <Link to={`/story-reader/${nextChapter.slug}#${nextChapter.slug}`} className="button button-solid">Next →</Link>
+                <Link to={`/story-reader/${nextChapter.slug}`} className="button button-solid">Next →</Link>
               ) : (
                 <span className="nav-spacer" aria-hidden="true" />
               )}
