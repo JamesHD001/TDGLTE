@@ -30,6 +30,7 @@ export function sanitizeHtml(rawHtml) {
         'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
         'blockquote', 'ul', 'ol', 'li',
         'a', 'code', 'pre', 'span', 'div', 'sub', 'sup',
+        'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td',
       ]);
 
       const allowedAttributes = {

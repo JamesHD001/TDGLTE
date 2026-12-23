@@ -445,64 +445,111 @@ function WorldBuildingPage({ book, loading, error }) {
     label: `WB - Document ${idx + 1}`,
   }));
 
-  const selected = loreItems.find((d) => d.slug === docSlug) ?? loreItems[0];
-  const index = loreItems.findIndex((d) => d.slug === (selected && selected.slug)) || 0;
+  if (!docSlug) {
+    return (
+      <>
+        <PageMeta
+          title="World Building Documents"
+          description="Browse the world-building documents for THE DAY GOOD LOST TO EVIL."
+        />
+        <main className="world-building-page">
+          <section className="page-hero compact">
+            <div className="container">
+              <p className="eyebrow">World Building</p>
+              <h1>Choose a document</h1>
+            </div>
+          </section>
+
+          <section className="container world-document-selection" aria-labelledby="world-document-heading">
+            <div className="world-document-heading">
+              <div>
+                <p className="eyebrow">Document library</p>
+                <h2 id="world-document-heading">
+                  {loreItems.length} {loreItems.length === 1 ? 'document' : 'documents'} available
+                </h2>
+              </div>
+              <Link to="/story" className="button button-ghost">Read the story</Link>
+            </div>
+
+            {loreItems.length > 0 ? (
+              <nav className="world-document-grid" aria-label="World-building documents">
+                {loreItems.map((doc) => (
+                  <Link
+                    key={doc.slug}
+                    to={`/world-building/${doc.slug}`}
+                    className="world-document-card"
+                    aria-label={`Open ${doc.label}: ${doc.title}`}
+                  >
+                    <span className="world-document-number">{doc.label}</span>
+                    <h3>{doc.title}</h3>
+                    {doc.body && (
+                      <RichTextContent content={doc.body} className="world-document-preview" />
+                    )}
+                    <span className="world-document-action">Read document →</span>
+                  </Link>
+                ))}
+              </nav>
+            ) : (
+              <p className="form-status">No world-building documents available.</p>
+            )}
+          </section>
+        </main>
+      </>
+    );
+  }
+
+  const selected = loreItems.find((doc) => doc.slug === docSlug);
+
+  if (!selected) {
+    return (
+      <main className="reader-page world-document-reader">
+        <div className="container world-document-shell">
+          <p className="eyebrow">World Building</p>
+          <h1>Document unavailable</h1>
+          <p className="form-status">This world-building document could not be found.</p>
+          <Link to="/world-building" className="button button-ghost">Browse documents</Link>
+        </div>
+      </main>
+    );
+  }
+
+  const index = loreItems.findIndex((doc) => doc.slug === selected.slug);
   const previousDoc = loreItems[index - 1];
   const nextDoc = loreItems[index + 1];
 
   return (
     <>
       <PageMeta
-        title="World Building"
-        description="Explore the world of THE DAY GOOD LOST TO EVIL: the Architects, the Void, Arkhals, dragons, demons, and the history surrounding Rick."
+        title={`${selected.title} — World Building`}
+        description={`Read ${selected.title}, part of the world of THE DAY GOOD LOST TO EVIL.`}
       />
-      <main className="reader-page world-reader">
-        <div className="container reading-shell reader-layout">
-          <aside className="chapter-sidebar" aria-label="World Building navigation">
-            <p className="eyebrow">World Building</p>
-            <nav>
-              {loreItems.map((doc) => (
-                <Link
-                  key={doc.slug}
-                  to={`/world-building/${doc.slug}#${doc.slug}`}
-                  className={doc.slug === (selected && selected.slug) ? 'chapter-link active' : 'chapter-link'}
-                >
-                  <span>{doc.label}</span>
-                  <strong>{doc.title}</strong>
-                </Link>
-              ))}
-            </nav>
-          </aside>
-
+      <main className="reader-page world-document-reader">
+        <div className="container world-document-shell">
+          <div className="world-document-toolbar">
+            <Link to="/world-building" className="button button-ghost">← All documents</Link>
+            <p>{index + 1} of {loreItems.length}</p>
+          </div>
           <div className="reader-column">
             <header className="reader-header">
-              <p className="eyebrow">World Building</p>
-              <h1>{selected?.title ?? 'World Building'}</h1>
+              <p className="eyebrow">{selected.label}</p>
+              <h1>{selected.title}</h1>
             </header>
 
             <div className="reading-content">
-              {selected ? (
-                <article id={selected.slug} className="story-section active-chapter">
-                  <p className="chapter-label">{selected.label}</p>
-                  <h2>{selected.title}</h2>
-                  <RichTextContent content={selected.body} />
-                </article>
-              ) : (
-                <p className="field-status">No world-building documents available.</p>
-              )}
+              <article id={selected.slug} className="story-section active-chapter world-document-article">
+                <RichTextContent content={selected.body} />
+              </article>
             </div>
 
             <div className="reader-navigation">
               {previousDoc ? (
-                <Link to={`/world-building/${previousDoc.slug}#${previousDoc.slug}`} className="button button-ghost">← Previous</Link>
+                <Link to={`/world-building/${previousDoc.slug}`} className="button button-ghost">← Previous</Link>
               ) : (
                 <span className="nav-spacer" aria-hidden="true" />
               )}
 
-              <Link to="/story" className="button button-ghost">Story Hub</Link>
-
               {nextDoc ? (
-                <Link to={`/world-building/${nextDoc.slug}#${nextDoc.slug}`} className="button button-solid">Next →</Link>
+                <Link to={`/world-building/${nextDoc.slug}`} className="button button-solid">Next →</Link>
               ) : (
                 <span className="nav-spacer" aria-hidden="true" />
               )}
