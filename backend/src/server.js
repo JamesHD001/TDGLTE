@@ -45,9 +45,11 @@ import {
   slugify,
 } from './db.js';
 import { censorContent } from './censor.js';
-import admin from 'firebase-admin';
 
-dotenv.config();
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+dotenv.config({ path: path.join(__dirname, '..', '.env') });
+dotenv.config({ path: path.join(__dirname, '..', '..', '.env') });
 
 const app = express();
 const port = process.env.PORT || 3001;
@@ -58,12 +60,10 @@ app.use(async (request, response, next) => {
     await initializeApplication();
     next();
   } catch (error) {
-    console.error('Backend initialization failed; request was not processed.');
-    response.status(503).json({ error: 'Service temporarily unavailable. Please try again.' });
+    console.error('MongoDB initialization failed; request was not processed:', error?.message || error);
+    response.status(503).json({ error: 'MongoDB database is unavailable. Please try again.' });
   }
 });
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 const dataFilePath = path.join(__dirname, 'data', 'content.json');
 let adminUsername = process.env.ADMIN_USERNAME;
 let adminPassword = process.env.ADMIN_PASSWORD;
@@ -184,65 +184,18 @@ function enforceEngagementRateLimit(request, response, action, maxRequests, wind
   return true;
 }
 
-// Legacy file-based persistence (used when DATABASE_URL is not provided)
-async function ensureDataFile() {
-  await fs.mkdir(path.dirname(dataFilePath), { recursive: true });
-
-  try {
-    await fs.access(dataFilePath);
-  } catch {
-    await fs.writeFile(dataFilePath, JSON.stringify(mysticPenHDContent, null, 2), 'utf8');
-  }
-}
-
-async function loadContentFile() {
-  await ensureDataFile();
-  const raw = await fs.readFile(dataFilePath, 'utf8');
-  const content = JSON.parse(raw);
-
-  // Ensure lore items have stable slugs for file-based persistence
-  if (Array.isArray(content.books)) {
-    for (const book of content.books) {
-      const seen = new Set();
-      book.lore = (book.lore || []).map((l, idx) => {
-        const title = l.title || `Document ${idx + 1}`;
-        let base = slugify(`${book.slug || 'book'}-${title}`);
-        let slug = base;
-        let counter = 1;
-        while (seen.has(slug)) {
-          slug = `${base}-${counter++}`;
-        }
-        seen.add(slug);
-        return { ...l, slug };
-      });
-    }
-  }
-
-  return content;
-}
-
-async function saveContentFile(content) {
-  await fs.writeFile(dataFilePath, JSON.stringify(content, null, 2), 'utf8');
-  return content;
-}
-
-// Abstraction: choose DB-backed functions when DATABASE_URL is present
 let usingDb = false;
 
 async function loadContent() {
-  if (usingDb) {
-    const content = await loadContentFromDb();
-    if (content) return content;
-    // Fall back to file if DB unexpectedly empty
-  }
-  return loadContentFile();
+  if (!usingDb) throw new Error('MongoDB is unavailable.');
+  const content = await loadContentFromDb();
+  if (!content) throw new Error('MongoDB content is unavailable.');
+  return content;
 }
 
 async function saveContent(content) {
-  if (usingDb) {
-    return saveContentToDb(content);
-  }
-  return saveContentFile(content);
+  if (!usingDb) throw new Error('MongoDB is unavailable.');
+  return saveContentToDb(content);
 }
 
 async function resolveChapterKey(chapterKey) {
@@ -929,38 +882,6 @@ app.post('/api/logout', (request, response) => {
   response.json({ success: true });
 });
 
-// Initialize Firebase Admin if service account provided
-let firebaseApp = null;
-let firebaseFirestore = null;
-const firebaseServiceAccount = process.env.FIREBASE_SERVICE_ACCOUNT || process.env.FIREBASE_SERVICE_ACCOUNT_JSON || '';
-let firebaseEnabled = false;
-
-if (firebaseServiceAccount) {
-  try {
-    let serviceAccountObj = null;
-    // If provided as base64, decode
-    if (firebaseServiceAccount.trim().startsWith('{')) {
-      serviceAccountObj = JSON.parse(firebaseServiceAccount);
-    } else {
-      try {
-        const decoded = Buffer.from(firebaseServiceAccount, 'base64').toString('utf8');
-        serviceAccountObj = JSON.parse(decoded);
-      } catch (e) {
-        console.warn('FIREBASE_SERVICE_ACCOUNT provided but could not parse as JSON or base64.');
-      }
-    }
-
-    if (serviceAccountObj) {
-      firebaseApp = admin.initializeApp({ credential: admin.credential.cert(serviceAccountObj) });
-      firebaseFirestore = admin.firestore(firebaseApp);
-      firebaseEnabled = true;
-      console.log('Firebase Admin initialized (Firestore enabled)');
-    }
-  } catch (err) {
-    console.warn('Unable to initialize Firebase Admin:', err && err.message);
-  }
-}
-
 app.post('/api/contact', async (request, response) => {
   try {
     const { name, email, subject, message } = request.body ?? {};
@@ -994,40 +915,10 @@ app.post('/api/contact', async (request, response) => {
       createdAt: new Date().toISOString(),
     };
 
-    // Store in Firebase Firestore if configured
-    if (firebaseEnabled && firebaseFirestore) {
-      try {
-        await firebaseFirestore.collection('contacts').add(payload);
-      } catch (err) {
-        console.warn('Firestore write failed:', err && err.message);
-      }
+    if (!usingDb) {
+      return response.status(503).json({ error: 'MongoDB database is unavailable.' });
     }
-
-    // Store in Postgres if available
-    if (usingDb) {
-      try {
-        await saveMessageToDb(payload);
-      } catch (err) {
-        console.warn('DB message save failed:', err && err.message);
-      }
-    } else {
-      // Fallback: append to server/data/messages.json
-      try {
-        const messagesPath = path.join(__dirname, 'data', 'messages.json');
-        await fs.mkdir(path.dirname(messagesPath), { recursive: true });
-        let existing = [];
-        try {
-          const raw = await fs.readFile(messagesPath, 'utf8');
-          existing = JSON.parse(raw);
-        } catch (e) {
-          // ignore
-        }
-        existing.unshift(payload);
-        await fs.writeFile(messagesPath, JSON.stringify(existing.slice(0, 200), null, 2), 'utf8');
-      } catch (err) {
-        console.warn('Fallback message write failed:', err && err.message);
-      }
-    }
+    await saveMessageToDb(payload);
 
     response.json({ success: true });
   } catch (err) {
@@ -1186,33 +1077,10 @@ app.put('/api/books/:slug', requireAuthentication, requireAdmin, async (request,
 app.get('/api/messages', requireAuthentication, requireAdmin, async (request, response) => {
   try {
     const limit = Math.min(100, Number(request.query.limit) || 50);
-
-    if (firebaseEnabled && firebaseFirestore) {
-      const snapshot = await firebaseFirestore.collection('contacts').orderBy('createdAt', 'desc').limit(limit).get();
-      const docs = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
-      response.json({ messages: docs });
-      return;
-    }
-
-    if (usingDb) {
-      const rows = await loadMessagesFromDb(limit);
-      // map to consistent shape
-      const messages = rows.map((r) => ({ id: r.id, ...r.payload, createdAt: r.created_at }));
-      response.json({ messages });
-      return;
-    }
-
-    // Fallback: read server/data/messages.json
-    const messagesPath = path.join(__dirname, 'data', 'messages.json');
-    let existing = [];
-    try {
-      const raw = await fs.readFile(messagesPath, 'utf8');
-      existing = JSON.parse(raw);
-    } catch (e) {
-      // ignore
-    }
-
-    response.json({ messages: existing.slice(0, limit) });
+    if (!usingDb) return response.status(503).json({ error: 'MongoDB database is unavailable.' });
+    const rows = await loadMessagesFromDb(limit);
+    const messages = rows.map((r) => ({ id: r.id, ...r.payload, createdAt: r.created_at }));
+    response.json({ messages });
   } catch (err) {
     console.error('Unable to load messages list:', err && err.message);
     response.status(500).json({ error: 'Unable to load messages.' });
@@ -1223,36 +1091,13 @@ app.get('/api/messages', requireAuthentication, requireAdmin, async (request, re
 app.get('/api/messages/:id', requireAuthentication, requireAdmin, async (request, response) => {
   try {
     const id = request.params.id;
-
-    if (firebaseEnabled && firebaseFirestore) {
-      const doc = await firebaseFirestore.collection('contacts').doc(id).get();
-      if (!doc.exists) {
-        response.status(404).json({ error: 'Message not found.' });
-        return;
-      }
-      response.json({ message: { id: doc.id, ...doc.data() } });
-      return;
-    }
-
-    if (usingDb) {
-      const row = await getMessageFromDb(id);
-      if (!row) {
-        response.status(404).json({ error: 'Message not found.' });
-        return;
-      }
-      response.json({ message: { id: row.id, ...row.payload, createdAt: row.created_at } });
-      return;
-    }
-
-    const messagesPath = path.join(__dirname, 'data', 'messages.json');
-    const raw = await fs.readFile(messagesPath, 'utf8');
-    const existing = JSON.parse(raw);
-    const found = existing.find((m) => (m.createdAt || '') === id);
-    if (!found) {
+    if (!usingDb) return response.status(503).json({ error: 'MongoDB database is unavailable.' });
+    const row = await getMessageFromDb(id);
+    if (!row) {
       response.status(404).json({ error: 'Message not found.' });
       return;
     }
-    response.json({ message: found });
+    response.json({ message: { id: row.id, ...row.payload, createdAt: row.created_at } });
   } catch (err) {
     console.error('Unable to load message:', err && err.message);
     response.status(500).json({ error: 'Unable to load message.' });
@@ -1263,34 +1108,13 @@ app.get('/api/messages/:id', requireAuthentication, requireAdmin, async (request
 app.post('/api/messages/:id/read', requireAuthentication, requireAdmin, async (request, response) => {
   try {
     const id = request.params.id;
-
-    if (firebaseEnabled && firebaseFirestore) {
-      await firebaseFirestore.collection('contacts').doc(id).update({ read: true });
-      response.json({ success: true });
-      return;
-    }
-
-    if (usingDb) {
-      const updated = await updateMessageInDb(id, { read: true });
-      if (!updated) {
-        response.status(404).json({ error: 'Message not found.' });
-        return;
-      }
-      response.json({ message: { id: updated.id, ...updated.payload, createdAt: updated.created_at } });
-      return;
-    }
-
-    const messagesPath = path.join(__dirname, 'data', 'messages.json');
-    const raw = await fs.readFile(messagesPath, 'utf8');
-    const existing = JSON.parse(raw);
-    const idx = existing.findIndex((m) => (m.createdAt || '') === id);
-    if (idx === -1) {
+    if (!usingDb) return response.status(503).json({ error: 'MongoDB database is unavailable.' });
+    const updated = await updateMessageInDb(id, { read: true });
+    if (!updated) {
       response.status(404).json({ error: 'Message not found.' });
       return;
     }
-    existing[idx].read = true;
-    await fs.writeFile(messagesPath, JSON.stringify(existing, null, 2), 'utf8');
-    response.json({ success: true });
+    response.json({ message: { id: updated.id, ...updated.payload, createdAt: updated.created_at } });
   } catch (err) {
     console.error('Unable to mark message read:', err && err.message);
     response.status(500).json({ error: 'Unable to mark message read.' });
@@ -1301,34 +1125,13 @@ app.post('/api/messages/:id/read', requireAuthentication, requireAdmin, async (r
 app.post('/api/messages/:id/archive', requireAuthentication, requireAdmin, async (request, response) => {
   try {
     const id = request.params.id;
-
-    if (firebaseEnabled && firebaseFirestore) {
-      await firebaseFirestore.collection('contacts').doc(id).update({ archived: true });
-      response.json({ success: true });
-      return;
-    }
-
-    if (usingDb) {
-      const updated = await updateMessageInDb(id, { archived: true });
-      if (!updated) {
-        response.status(404).json({ error: 'Message not found.' });
-        return;
-      }
-      response.json({ message: { id: updated.id, ...updated.payload, createdAt: updated.created_at } });
-      return;
-    }
-
-    const messagesPath = path.join(__dirname, 'data', 'messages.json');
-    const raw = await fs.readFile(messagesPath, 'utf8');
-    const existing = JSON.parse(raw);
-    const idx = existing.findIndex((m) => (m.createdAt || '') === id);
-    if (idx === -1) {
+    if (!usingDb) return response.status(503).json({ error: 'MongoDB database is unavailable.' });
+    const updated = await updateMessageInDb(id, { archived: true });
+    if (!updated) {
       response.status(404).json({ error: 'Message not found.' });
       return;
     }
-    existing[idx].archived = true;
-    await fs.writeFile(messagesPath, JSON.stringify(existing, null, 2), 'utf8');
-    response.json({ success: true });
+    response.json({ message: { id: updated.id, ...updated.payload, createdAt: updated.created_at } });
   } catch (err) {
     console.error('Unable to archive message:', err && err.message);
     response.status(500).json({ error: 'Unable to archive message.' });
@@ -1339,28 +1142,12 @@ app.post('/api/messages/:id/archive', requireAuthentication, requireAdmin, async
 app.delete('/api/messages/:id', requireAuthentication, requireAdmin, async (request, response) => {
   try {
     const id = request.params.id;
-
-    if (firebaseEnabled && firebaseFirestore) {
-      await firebaseFirestore.collection('contacts').doc(id).delete();
-      response.json({ success: true });
+    if (!usingDb) return response.status(503).json({ error: 'MongoDB database is unavailable.' });
+    const deleted = await deleteMessageFromDb(id);
+    if (!deleted) {
+      response.status(404).json({ error: 'Message not found.' });
       return;
     }
-
-    if (usingDb) {
-      const deleted = await deleteMessageFromDb(id);
-      if (!deleted) {
-        response.status(404).json({ error: 'Message not found.' });
-        return;
-      }
-      response.json({ success: true });
-      return;
-    }
-
-    const messagesPath = path.join(__dirname, 'data', 'messages.json');
-    const raw = await fs.readFile(messagesPath, 'utf8');
-    const existing = JSON.parse(raw);
-    const filtered = existing.filter((m) => (m.createdAt || '') !== id);
-    await fs.writeFile(messagesPath, JSON.stringify(filtered, null, 2), 'utf8');
     response.json({ success: true });
   } catch (err) {
     console.error('Unable to delete message:', err && err.message);
@@ -1398,31 +1185,10 @@ app.get('/api/messages/stream', requireAuthentication, requireAdmin, async (requ
     }
   })();
 
-  let unsubscribe = null;
   let pollInterval = null;
   let lastSentIds = new Set();
 
-  if (firebaseEnabled && firebaseFirestore) {
-    const query = firebaseFirestore.collection('contacts').orderBy('createdAt', 'desc').limit(50);
-    unsubscribe = query.onSnapshot((snapshot) => {
-      snapshot.docChanges().forEach((change) => {
-        const doc = change.doc;
-        if (change.type === 'added') {
-          if (!lastSentIds.has(doc.id)) {
-            lastSentIds.add(doc.id);
-            sendEvent('message', { id: doc.id, ...doc.data() });
-          }
-        } else if (change.type === 'modified') {
-          sendEvent('update', { id: doc.id, ...doc.data() });
-        } else if (change.type === 'removed') {
-          sendEvent('remove', { id: doc.id });
-        }
-      });
-    }, (err) => {
-      console.warn('Firestore snapshot error for SSE:', err && err.message);
-    });
-  } else if (usingDb) {
-    // Polling fallback: poll every 5s for new messages
+  if (usingDb) {
     pollInterval = setInterval(async () => {
       try {
         const rows = await loadMessagesFromDb(20);
@@ -1433,32 +1199,15 @@ app.get('/api/messages/stream', requireAuthentication, requireAdmin, async (requ
           }
         }
       } catch (e) {
-        // ignore
+        sendEvent('error', { error: 'MongoDB database is unavailable.' });
       }
     }, 5000);
   } else {
-    // File fallback poll
-    pollInterval = setInterval(async () => {
-      try {
-        const messagesPath = path.join(__dirname, 'data', 'messages.json');
-        const raw = await fs.readFile(messagesPath, 'utf8');
-        const existing = JSON.parse(raw);
-        for (const m of existing) {
-          const id = m.createdAt || JSON.stringify(m).slice(0, 12);
-          if (!lastSentIds.has(id)) {
-            lastSentIds.add(id);
-            sendEvent('message', { id, ...m });
-          }
-        }
-      } catch (e) {
-        // ignore
-      }
-    }, 5000);
+    sendEvent('error', { error: 'MongoDB database is unavailable.' });
   }
 
   request.on('close', () => {
     closed = true;
-    if (unsubscribe) unsubscribe();
     if (pollInterval) clearInterval(pollInterval);
   });
 
@@ -1471,7 +1220,7 @@ let initializationPromise = null;
 export function initializeApplication() {
   if (!initializationPromise) {
     initializationPromise = (async () => {
-      if (!process.env.MONGODB_URI && !process.env.DATABASE_URL) {
+      if (!process.env.DATABASE_URL && !process.env.MONGODB_URI) {
         throw new Error(
           'MongoDB connection is required. Set MONGODB_URI or DATABASE_URL.'
         );
@@ -1491,6 +1240,10 @@ export function initializeApplication() {
         throw dbError;
       }
     })();
+    initializationPromise.catch(() => {
+      initializationPromise = null;
+      usingDb = false;
+    });
   }
 
   return initializationPromise;

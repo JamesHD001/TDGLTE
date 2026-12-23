@@ -4,7 +4,7 @@ This package keeps the existing React design but separates the application into 
 
 - `frontend/` — React + Vite UI
 - `backend/` — Express API, admin authentication, messages, uploads and content APIs
-- `database/` — PostgreSQL schema and initial content seed
+- `database/` — MongoDB seed/reference data and schema documentation
 
 ## Local development
 
@@ -30,9 +30,9 @@ npm run dev
 
 Frontend defaults to `http://localhost:5173`. During local development, the Vite proxy sends `/api` to port 3001, so `VITE_API_URL` can stay blank.
 
-### 3. PostgreSQL database
+### 3. MongoDB database
 
-Create a PostgreSQL database and run `database/schema.sql`, then set `DATABASE_URL` in `backend/.env`. The backend will also migrate the bundled legacy content into PostgreSQL when the database is initially empty.
+Create a MongoDB database and set `DATABASE_URL` (or `MONGODB_URI`) in `backend/.env`. The backend will migrate bundled legacy content into MongoDB when the database is initially empty. Database access is required; the application does not fall back to local files.
 
 ## Production / Vercel
 
@@ -52,7 +52,7 @@ CLIENT_ORIGIN=https://YOUR-FRONTEND-DOMAIN
 SESSION_SECRET=YOUR-LONG-RANDOM-SECRET
 ADMIN_USERNAME=YOUR-ADMIN-USERNAME
 ADMIN_PASSWORD=YOUR-STRONG-PASSWORD
-DATABASE_URL=YOUR-POSTGRES-CONNECTION-STRING
+DATABASE_URL=YOUR-MONGODB-CONNECTION-STRING
 DB_SSL=true
 ```
 

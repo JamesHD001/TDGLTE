@@ -9,8 +9,9 @@ const backendRoot = path.resolve(scriptDirectory, '../..');
 const sourcePath = path.join(backendRoot, 'src', 'data', 'content.json');
 
 dotenv.config({ path: path.join(backendRoot, '.env') });
+dotenv.config({ path: path.join(backendRoot, '..', '.env') });
 
-const connectionString = process.env.MONGODB_URI || process.env.DATABASE_URL;
+const connectionString = process.env.DATABASE_URL || process.env.MONGODB_URI;
 const databaseName = process.env.MONGODB_DB;
 const applyChanges = process.argv.includes('--apply');
 const TDGLTE_SLUG = 'the-day-good-lost-to-evil';

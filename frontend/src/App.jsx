@@ -33,7 +33,8 @@ function useMysticPenHDContent() {
       setLoading(true);
       const response = await fetch(apiUrl('/api/books'));
       if (!response.ok) {
-        throw new Error('Failed to load content');
+        const result = await response.json().catch(() => ({}));
+        throw new Error(result.error || 'Unable to load story information.');
       }
 
       const data = await response.json();
@@ -45,9 +46,9 @@ function useMysticPenHDContent() {
       setContent(null);
       setError('No story information is currently available.');
       return null;
-    } catch {
+    } catch (err) {
       setContent(null);
-      setError('Unable to load story information.');
+      setError(err.message || 'Unable to load story information.');
       return null;
     } finally {
       setLoading(false);
@@ -63,7 +64,8 @@ function useMysticPenHDContent() {
         const response = await fetch(apiUrl('/api/books'));
         if (!isActive) return;
         if (!response.ok) {
-          throw new Error('Failed to load content');
+          const result = await response.json().catch(() => ({}));
+          throw new Error(result.error || 'Unable to load story information.');
         }
         const data = await response.json();
         if (!isActive) return;
@@ -74,10 +76,10 @@ function useMysticPenHDContent() {
           setContent(null);
           setError('No story information is currently available.');
         }
-      } catch {
+      } catch (err) {
         if (isActive) {
           setContent(null);
-          setError('Unable to load story information.');
+          setError(err.message || 'Unable to load story information.');
         }
       } finally {
         if (isActive) {

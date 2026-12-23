@@ -1,24 +1,18 @@
-import fs from 'fs/promises';
-import path from 'path';
-import { fileURLToPath } from 'url';
 import { MongoClient, ObjectId } from 'mongodb';
 import { mysticPenHDContent } from '../src/data/novelData.js';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const dataFilePath = path.join(__dirname, 'data', 'content.json');
-const charactersFilePath = path.join(__dirname, 'data', 'characters.json');
-const characterLikesFilePath = path.join(__dirname, 'data', 'character_likes.json');
-const chapterLikesFilePath = path.join(__dirname, 'data', 'chapter_likes.json');
-const chapterCommentsFilePath = path.join(__dirname, 'data', 'chapter_comments.json');
-const commentLikesFilePath = path.join(__dirname, 'data', 'comment_likes.json');
-const commentReportsFilePath = path.join(__dirname, 'data', 'comment_reports.json');
 
 let client = null;
 let database = null;
 
+function requireDatabase() {
+  if (!database) {
+    throw new Error('MongoDB is unavailable.');
+  }
+  return database;
+}
+
 function getConnectionString() {
-  return process.env.MONGODB_URI || process.env.DATABASE_URL || '';
+  return process.env.DATABASE_URL || process.env.MONGODB_URI || '';
 }
 
 function getObjectId(id) {
@@ -34,12 +28,7 @@ export function slugify(value) {
 }
 
 async function readLegacyContent() {
-  try {
-    return JSON.parse(await fs.readFile(dataFilePath, 'utf8'));
-  } catch (error) {
-    if (error.code === 'ENOENT') return mysticPenHDContent;
-    throw error;
-  }
+  return mysticPenHDContent;
 }
 
 async function ensureIndexes() {
@@ -120,9 +109,9 @@ export async function initDb() {
 }
 
 export async function getSiteContent() {
-  if (!database) return readLegacyContent();
+  requireDatabase();
   const content = await database.collection('content').findOne({ key: 'site-content' });
-  return content?.value || readLegacyContent();
+  return content?.value || null;
 }
 
 export async function saveContentToDb(content) {
@@ -198,63 +187,35 @@ export function getDbPool() {
 }
 
 async function readChapterLikesFile() {
-  try {
-    const raw = await fs.readFile(chapterLikesFilePath, 'utf8');
-    return JSON.parse(raw);
-  } catch (error) {
-    if (error.code === 'ENOENT') return [];
-    return [];
-  }
+  throw new Error('MongoDB is unavailable.');
 }
 
 async function writeChapterLikesFile(data) {
-  await fs.mkdir(path.dirname(chapterLikesFilePath), { recursive: true });
-  await fs.writeFile(chapterLikesFilePath, JSON.stringify(data, null, 2), 'utf8');
+  throw new Error('MongoDB is unavailable.');
 }
 
 async function readChapterCommentsFile() {
-  try {
-    const raw = await fs.readFile(chapterCommentsFilePath, 'utf8');
-    return JSON.parse(raw);
-  } catch (error) {
-    if (error.code === 'ENOENT') return [];
-    return [];
-  }
+  throw new Error('MongoDB is unavailable.');
 }
 
 async function writeChapterCommentsFile(data) {
-  await fs.mkdir(path.dirname(chapterCommentsFilePath), { recursive: true });
-  await fs.writeFile(chapterCommentsFilePath, JSON.stringify(data, null, 2), 'utf8');
+  throw new Error('MongoDB is unavailable.');
 }
 
 async function readCommentLikesFile() {
-  try {
-    const raw = await fs.readFile(commentLikesFilePath, 'utf8');
-    return JSON.parse(raw);
-  } catch (error) {
-    if (error.code === 'ENOENT') return [];
-    return [];
-  }
+  throw new Error('MongoDB is unavailable.');
 }
 
 async function writeCommentLikesFile(data) {
-  await fs.mkdir(path.dirname(commentLikesFilePath), { recursive: true });
-  await fs.writeFile(commentLikesFilePath, JSON.stringify(data, null, 2), 'utf8');
+  throw new Error('MongoDB is unavailable.');
 }
 
 async function readCommentReportsFile() {
-  try {
-    const raw = await fs.readFile(commentReportsFilePath, 'utf8');
-    return JSON.parse(raw);
-  } catch (error) {
-    if (error.code === 'ENOENT') return [];
-    return [];
-  }
+  throw new Error('MongoDB is unavailable.');
 }
 
 async function writeCommentReportsFile(data) {
-  await fs.mkdir(path.dirname(commentReportsFilePath), { recursive: true });
-  await fs.writeFile(commentReportsFilePath, JSON.stringify(data, null, 2), 'utf8');
+  throw new Error('MongoDB is unavailable.');
 }
 
 function normalizeReport(document, extra = {}) {
@@ -647,7 +608,6 @@ export async function loadChapterCommentsFromDb(chapterKey, { limit = 10, offset
     return { comments: formattedComments, hasMore, nextOffset: offset + limit };
   }
 
-  // File fallback
   const [allComments, allCommentLikes] = await Promise.all([
     readChapterCommentsFile(),
     readCommentLikesFile(),
@@ -771,33 +731,19 @@ export async function deleteChapterCommentFromDb(id) {
 }
 
 async function readCharactersFile() {
-  try {
-    const raw = await fs.readFile(charactersFilePath, 'utf8');
-    return JSON.parse(raw);
-  } catch (error) {
-    if (error.code === 'ENOENT') return [];
-    return [];
-  }
+  throw new Error('MongoDB is unavailable.');
 }
 
 async function writeCharactersFile(data) {
-  await fs.mkdir(path.dirname(charactersFilePath), { recursive: true });
-  await fs.writeFile(charactersFilePath, JSON.stringify(data, null, 2), 'utf8');
+  throw new Error('MongoDB is unavailable.');
 }
 
 async function readCharacterLikesFile() {
-  try {
-    const raw = await fs.readFile(characterLikesFilePath, 'utf8');
-    return JSON.parse(raw);
-  } catch (error) {
-    if (error.code === 'ENOENT') return [];
-    return [];
-  }
+  throw new Error('MongoDB is unavailable.');
 }
 
 async function writeCharacterLikesFile(data) {
-  await fs.mkdir(path.dirname(characterLikesFilePath), { recursive: true });
-  await fs.writeFile(characterLikesFilePath, JSON.stringify(data, null, 2), 'utf8');
+  throw new Error('MongoDB is unavailable.');
 }
 
 function normalizeCharacter(document, { includePrivate = false, likeCount = 0, liked = false } = {}) {

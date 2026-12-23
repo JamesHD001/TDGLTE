@@ -6,7 +6,7 @@ export default async function handler(request, response) {
   } catch (error) {
     // The application-level initializer clears its failed promise so later
     // requests can retry after a transient database outage.
-    response.status(503).json({ error: 'Service temporarily unavailable. Please try again.' });
+    response.status(503).json({ error: 'MongoDB database is unavailable. Please try again.' });
     return;
   }
 
