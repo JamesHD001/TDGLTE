@@ -198,7 +198,7 @@ function Footer() {
           <p className="eyebrow">MysticPenHD</p>
           <h3>THE DAY GOOD LOST TO EVIL</h3>
         </div>
-        <div className="footer-links">
+        <nav className="footer-links" aria-label="Footer navigation">
           <Link to="/story">Story</Link>
           <Link to="/characters">Characters</Link>
           <Link to="/archive">Archive</Link>
@@ -206,7 +206,7 @@ function Footer() {
           <Link to="/contact">Contact</Link>
           <Link to="/privacy-policy">Privacy Policy</Link>
           <Link to="/terms-of-use">Terms of Use</Link>
-        </div>
+        </nav>
         <div className="footer-legal">
           <small>© {new Date().getFullYear()} MysticPenHD. All Rights Reserved.</small>
         </div>
